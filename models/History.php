@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace app\models;
 
-use app\models\traits\ObjectNameTrait;
+use app\enums\HistoryEventType;
 use Yii;
 use yii\db\ActiveQuery;
 use yii\db\ActiveRecord;
@@ -10,28 +12,30 @@ use yii\db\ActiveRecord;
 /**
  * This is the model class for table "{{%history}}".
  *
- * @property integer $id
+ * @property int $id
  * @property string $ins_ts
- * @property integer $customer_id
+ * @property int $customer_id
  * @property string $event
  * @property string $object
- * @property integer $object_id
+ * @property int $object_id
  * @property string $message
  * @property string $detail
- * @property integer $user_id
+ * @property int $user_id
  *
- * @property string $eventText
+ * @property-read string $eventText
+ * @property-read HistoryEventType|null $eventType
  *
- * @property Customer $customer
- * @property User $user
- *
- * @property Task $task
- * @property Sms $sms
- * @property Call $call
+ * @property-read Customer $customer
+ * @property-read User $user
+ * @property-read Task|null $task
+ * @property-read Sms|null $sms
+ * @property-read Call|null $call
+ * @property-read Fax|null $fax
  */
 class History extends ActiveRecord
 {
-    use ObjectNameTrait;
+    /** Cached decoded detail JSON. */
+    private ?object $decodedDetail = null;
 
     const EVENT_CREATED_TASK = 'created_task';
     const EVENT_UPDATED_TASK = 'updated_task';
@@ -49,18 +53,12 @@ class History extends ActiveRecord
     const EVENT_CUSTOMER_CHANGE_TYPE = 'customer_change_type';
     const EVENT_CUSTOMER_CHANGE_QUALITY = 'customer_change_quality';
 
-    /**
-     * @inheritdoc
-     */
-    public static function tableName()
+    public static function tableName(): string
     {
         return '{{%history}}';
     }
 
-    /**
-     * @inheritdoc
-     */
-    public function rules()
+    public function rules(): array
     {
         return [
             [['ins_ts'], 'safe'],
@@ -73,10 +71,7 @@ class History extends ActiveRecord
         ];
     }
 
-    /**
-     * @inheritdoc
-     */
-    public function attributeLabels()
+    public function attributeLabels(): array
     {
         return [
             'id' => Yii::t('app', 'ID'),
@@ -91,101 +86,94 @@ class History extends ActiveRecord
         ];
     }
 
-    /**
-     * @return ActiveQuery
-     */
-    public function getCustomer()
+    // Relations
+
+    public function getCustomer(): ActiveQuery
     {
         return $this->hasOne(Customer::class, ['id' => 'customer_id']);
     }
 
-    /**
-     * @return ActiveQuery
-     */
-    public function getUser()
+    public function getUser(): ActiveQuery
     {
         return $this->hasOne(User::class, ['id' => 'user_id']);
     }
 
-    /**
-     * @return array
-     */
-    public static function getEventTexts()
+    public function getCall(): ActiveQuery
     {
-        return [
-            self::EVENT_CREATED_TASK => Yii::t('app', 'Task created'),
-            self::EVENT_UPDATED_TASK => Yii::t('app', 'Task updated'),
-            self::EVENT_COMPLETED_TASK => Yii::t('app', 'Task completed'),
-
-            self::EVENT_INCOMING_SMS => Yii::t('app', 'Incoming message'),
-            self::EVENT_OUTGOING_SMS => Yii::t('app', 'Outgoing message'),
-
-            self::EVENT_CUSTOMER_CHANGE_TYPE => Yii::t('app', 'Type changed'),
-            self::EVENT_CUSTOMER_CHANGE_QUALITY => Yii::t('app', 'Property changed'),
-
-            self::EVENT_OUTGOING_CALL => Yii::t('app', 'Outgoing call'),
-            self::EVENT_INCOMING_CALL => Yii::t('app', 'Incoming call'),
-
-            self::EVENT_INCOMING_FAX => Yii::t('app', 'Incoming fax'),
-            self::EVENT_OUTGOING_FAX => Yii::t('app', 'Outgoing fax'),
-        ];
+        return $this->hasOne(Call::class, ['id' => 'object_id']);
     }
 
-    /**
-     * @param $event
-     * @return mixed
-     */
-    public static function getEventTextByEvent($event)
+    public function getSms(): ActiveQuery
     {
-        return static::getEventTexts()[$event] ?? $event;
+        return $this->hasOne(Sms::class, ['id' => 'object_id']);
     }
 
-    /**
-     * @return mixed|string
-     */
-    public function getEventText()
+    public function getTask(): ActiveQuery
+    {
+        return $this->hasOne(Task::class, ['id' => 'object_id']);
+    }
+
+    public function getFax(): ActiveQuery
+    {
+        return $this->hasOne(Fax::class, ['id' => 'object_id']);
+    }
+
+    // Event type helpers
+
+    public function getEventType(): ?HistoryEventType
+    {
+        return HistoryEventType::tryFrom($this->event);
+    }
+
+    public static function getEventTexts(): array
+    {
+        return HistoryEventType::labels();
+    }
+
+    public static function getEventTextByEvent(string $event): string
+    {
+        $type = HistoryEventType::tryFrom($event);
+        return $type?->label() ?? $event;
+    }
+
+    public function getEventText(): string
     {
         return static::getEventTextByEvent($this->event);
     }
 
+    // Detail JSON helpers
 
-    /**
-     * @param $attribute
-     * @return null
-     */
-    public function getDetailChangedAttribute($attribute)
+    private function getDecodedDetail(): ?object
     {
-        $detail = json_decode($this->detail);
-        return isset($detail->changedAttributes->{$attribute}) ? $detail->changedAttributes->{$attribute} : null;
+        if ($this->decodedDetail === null && $this->detail !== null && $this->detail !== '') {
+            $this->decodedDetail = json_decode($this->detail);
+        }
+        return $this->decodedDetail;
     }
 
-    /**
-     * @param $attribute
-     * @return null
-     */
-    public function getDetailOldValue($attribute)
+    public function getDetailChangedAttribute(string $attribute): mixed
     {
-        $detail = $this->getDetailChangedAttribute($attribute);
-        return isset($detail->old) ? $detail->old : null;
+        return $this->getDecodedDetail()?->changedAttributes?->{$attribute} ?? null;
     }
 
-    /**
-     * @param $attribute
-     * @return null
-     */
-    public function getDetailNewValue($attribute)
+    public function getDetailOldValue(string $attribute): mixed
     {
-        $detail = $this->getDetailChangedAttribute($attribute);
-        return isset($detail->new) ? $detail->new : null;
+        return $this->getDetailChangedAttribute($attribute)?->old ?? null;
     }
 
-    /**
-     * @param $attribute
-     * @return null
-     */
-    public function getDetailData($attribute)
+    public function getDetailNewValue(string $attribute): mixed
     {
-        $detail = json_decode($this->detail);
-        return isset($detail->data->{$attribute}) ? $detail->data->{$attribute} : null;
+        return $this->getDetailChangedAttribute($attribute)?->new ?? null;
+    }
+
+    public function getDetailData(string $attribute): mixed
+    {
+        return $this->getDecodedDetail()?->data?->{$attribute} ?? null;
+    }
+
+    public function afterFind(): void
+    {
+        parent::afterFind();
+        $this->decodedDetail = null;
     }
 }
