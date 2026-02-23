@@ -1,16 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace app\models;
 
-
+use app\enums\CustomerQuality;
+use app\enums\CustomerType;
 use Yii;
 use yii\db\ActiveRecord;
-
 
 /**
  * This is the model class for table "{{%customer}}".
  *
- * @property integer $id
+ * @property int $id
  * @property string $name
  */
 class Customer extends ActiveRecord
@@ -25,28 +27,19 @@ class Customer extends ActiveRecord
     const TYPE_DEAL = 'deal';
     const TYPE_LOAN = 'loan';
 
-    /**
-     * @inheritdoc
-     */
-    public static function tableName()
+    public static function tableName(): string
     {
         return '{{%customer}}';
     }
 
-    /**
-     * @inheritdoc
-     */
-    public function rules()
+    public function rules(): array
     {
         return [
             [['name'], 'string', 'max' => 255],
         ];
     }
 
-    /**
-     * @inheritdoc
-     */
-    public function attributeLabels()
+    public function attributeLabels(): array
     {
         return [
             'name' => Yii::t('app', 'Name'),
@@ -54,46 +47,28 @@ class Customer extends ActiveRecord
     }
 
     /**
-     * @return array
+     * @return array<string, string>
      */
-    public static function getQualityTexts()
+    public static function getQualityTexts(): array
     {
-        return [
-            self::QUALITY_ACTIVE => Yii::t('app', 'Active'),
-            self::QUALITY_REJECTED => Yii::t('app', 'Rejected'),
-            self::QUALITY_COMMUNITY => Yii::t('app', 'Community'),
-            self::QUALITY_UNASSIGNED => Yii::t('app', 'Unassigned'),
-            self::QUALITY_TRICKLE => Yii::t('app', 'Trickle'),
-        ];
+        return CustomerQuality::labels();
+    }
+
+    public static function getQualityTextByQuality(?string $quality): string
+    {
+        return CustomerQuality::labelFrom($quality);
     }
 
     /**
-     * @param $quality
-     * @return mixed|null
+     * @return array<string, string>
      */
-    public static function getQualityTextByQuality($quality)
+    public static function getTypeTexts(): array
     {
-        return self::getQualityTexts()[$quality] ?? $quality;
+        return CustomerType::labels();
     }
 
-    /**
-     * @return array
-     */
-    public static function getTypeTexts()
+    public static function getTypeTextByType(?string $type): string
     {
-        return [
-            self::TYPE_LEAD => Yii::t('app', 'Lead'),
-            self::TYPE_DEAL => Yii::t('app', 'Deal'),
-            self::TYPE_LOAN => Yii::t('app', 'Loan'),
-        ];
-    }
-
-    /**
-     * @param $type
-     * @return mixed
-     */
-    public static function getTypeTextByType($type)
-    {
-        return self::getTypeTexts()[$type] ?? $type;
+        return CustomerType::labelFrom($type);
     }
 }

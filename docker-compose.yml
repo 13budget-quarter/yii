@@ -1,11 +1,10 @@
-version: '2'
-
 volumes:
   dbdata_mysql_maria:
 
+
 services:
   php:
-    image: yiisoftware/yii2-php:7.1-apache
+    image: yiisoftware/yii2-php:8.1-apache
     volumes:
       - ~/.composer-docker/cache:/root/.composer/cache:delegated
       - ./:/app:delegated
